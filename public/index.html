@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AntiFraude IA</title>
+<style>
+:root{--f:#eef2f7;--t:#14213d;--c:#fff;--a:#1d4ed8;--l:#cbd5e1}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--f);color:var(--t)}
+header{background:var(--t);color:#fff;padding:36px 20px}header>div,main{max-width:720px;margin:auto}
+h1{margin:0;font-size:2rem}main{padding:16px}section{background:var(--c);border-radius:10px;padding:20px;margin-bottom:16px}
+textarea,select{width:100%;padding:10px;border:1px solid var(--l);border-radius:6px;font:inherit}textarea{min-height:130px}
+button,.btn{background:var(--a);color:#fff;border:0;border-radius:6px;padding:12px 20px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{opacity:.6}.sec{background:#475569}
+#msg{margin:12px 0;font-weight:600}.error{color:#b91c1c}.ok{color:#166534}
+#res{border-left:10px solid}.bajo{border-color:#15803d}.medio{border-color:#d97706}.alto{border-color:#b91c1c}
+meter{width:100%;height:20px}
+@media(max-width:500px){button{width:100%;margin-bottom:8px}h1{font-size:1.6rem}}
+</style></head><body>
+<header><div><h1>AntiFraude IA</h1><p>¿Te llegó un mensaje sospechoso? Revísalo antes de dar clic o depositar.</p><a class="btn" href="#analizar">Analizar un mensaje</a></div></header>
+<main>
+<section><h2>Cómo funciona</h2><ol><li>Pega el texto del SMS, correo o chat.</li><li>La IA busca señales de engaño.</li><li>Recibes el nivel de riesgo y qué hacer.</li></ol></section>
+<section id="analizar"><h2>Analizar mensaje</h2>
+<label for="canal">¿Por dónde llegó?</label><select id="canal"><option>SMS</option><option>WhatsApp</option><option>Correo</option><option>Red social</option></select>
+<p><label for="texto">Mensaje (borra NIP, contraseñas y números de tarjeta)</label><textarea id="texto" maxlength="2000"></textarea></p>
+<button id="ir">Analizar</button> <button id="limpiar" class="sec">Limpiar</button>
+<div id="msg" role="status"></div></section>
+<section id="res" hidden><h2 id="nivel"></h2><meter id="pts" min="0" max="100" low="35" high="70" optimum="0"></meter>
+<h3>Señales detectadas</h3><ul id="sen"></ul><h3>Qué hacer</h3><p id="rec"></p><small>Orientación automática; puede equivocarse. Confirma con la institución por sus canales oficiales.</small></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const aviso=(t,c='')=>{$('msg').textContent=t;$('msg').className=c};
+function demo(t){
+ const r=[[/urgente|inmediat|hoy|bloque|suspend/i,'Presiona con urgencia o amenaza'],[/https?:|bit\.ly|www\./i,'Incluye un enlace'],[/nip|contraseña|clave|c[oó]digo|tarjeta/i,'Pide o menciona datos sensibles'],[/premio|ganaste|gratis|dep[oó]sit|pag[ao]/i,'Ofrece premios o pide dinero']];
+ const s=r.filter(x=>x[0].test(t)).map(x=>x[1]),p=Math.min(95,10+s.length*25);
+ return{riesgo:p>=70?'alto':p>=35?'medio':'bajo',puntaje:p,senales:s,recomendacion:s.length?'No abras enlaces ni compartas datos. Llama a la institución a su número oficial.':'No se hallaron señales comunes. Aun así, verifica al remitente.',demo:true};
+}
+$('ir').onclick=async()=>{
+ const texto=$('texto').value.trim();$('res').hidden=true;
+ if(texto.length<15)return aviso('Escribe al menos 15 caracteres del mensaje.','error');
+ if(!navigator.onLine)return aviso('Sin conexión. Revisa tu internet e intenta de nuevo.','error');
+ $('ir').disabled=true;aviso('Analizando…');
+ try{
+  let d,r;
+  if(location.protocol==='file:')d=demo(texto);
+  else{
+   r=await fetch('/api/analizar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto,canal:$('canal').value}),signal:AbortSignal.timeout(20000)});
+   const j=await r.json();if(!r.ok)throw new Error(j.error);d=j;
+  }
+  $('res').className=d.riesgo;$('nivel').textContent=`Riesgo ${d.riesgo} (${d.puntaje}/100)`;$('pts').value=d.puntaje;
+  $('sen').replaceChildren(...(d.senales.length?d.senales:['Ninguna señal evidente']).map(s=>Object.assign(document.createElement('li'),{textContent:s})));
+  $('rec').textContent=d.recomendacion;$('res').hidden=false;
+  aviso(d.demo?'Análisis listo en modo demostración (reglas locales, sin IA).':'Análisis completado.','ok');
+ }catch(e){aviso(e.name==='TimeoutError'?'El análisis tardó demasiado. Intenta de nuevo.':'No se pudo analizar. Intenta de nuevo en un momento.','error')}
+ $('ir').disabled=false;
+};
+$('limpiar').onclick=()=>{$('texto').value='';$('res').hidden=true;aviso('Formulario limpio.','ok')};
+</script></body></html>
